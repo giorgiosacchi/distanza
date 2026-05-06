@@ -1,0 +1,460 @@
+<!DOCTYPE html>
+<html lang="it">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Distanza di Sacchi</title>
+<link href="https://fonts.googleapis.com/css2?family=Playfair+Display:ital,wght@0,400;0,700;1,400&family=JetBrains+Mono:wght@300;400;500&display=swap" rel="stylesheet">
+<style>
+  :root {
+    --bg: #0e0e12; --surface: #16161e; --card: #1c1c28; --border: #2a2a3a;
+    --accent: #c8a96e; --accent2: #7eb8c8; --text: #e8e4dc; --muted: #7a7890;
+    --success: #6ec8a0; --error: #c87e7e; --radius: 6px;
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body { background: var(--bg); color: var(--text); font-family: 'JetBrains Mono', monospace; font-size: 13px; min-height: 100vh; overflow-x: hidden; }
+  body::before { content: ''; position: fixed; inset: 0; background-image: url("data:image/svg+xml,%3Csvg viewBox='0 0 256 256' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='noise'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.9' numOctaves='4' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23noise)' opacity='0.04'/%3E%3C/svg%3E"); pointer-events: none; z-index: 0; }
+  .container { position: relative; z-index: 1; max-width: 900px; margin: 0 auto; padding: 48px 24px 80px; }
+
+  header { text-align: center; margin-bottom: 36px; padding-bottom: 36px; border-bottom: 1px solid var(--border); }
+  header .label { font-size: 10px; letter-spacing: 4px; color: var(--accent); text-transform: uppercase; margin-bottom: 14px; }
+  header h1 { font-family: 'Playfair Display', serif; font-size: clamp(28px, 5vw, 48px); font-weight: 700; line-height: 1.15; margin-bottom: 10px; }
+  header h1 em { font-style: italic; color: var(--accent); }
+  header .subtitle { color: var(--muted); font-size: 12px; line-height: 1.7; max-width: 500px; margin: 0 auto; }
+
+  #dictBanner { border-radius: var(--radius); padding: 14px 18px; margin-bottom: 20px; display: flex; align-items: center; gap: 14px; font-size: 12px; transition: all 0.3s; }
+  #dictBanner.loading { background: rgba(126,184,200,0.07); border: 1px solid rgba(126,184,200,0.25); color: var(--accent2); }
+  #dictBanner.ok { background: rgba(110,200,160,0.07); border: 1px solid rgba(110,200,160,0.25); color: var(--success); }
+  #dictBanner.warn { background: rgba(200,169,110,0.07); border: 1px solid rgba(200,169,110,0.25); color: var(--accent); }
+  #dictBanner.err { background: rgba(200,126,126,0.07); border: 1px solid rgba(200,126,126,0.25); color: var(--error); }
+  .banner-icon { font-size: 18px; flex-shrink: 0; }
+  .banner-text { flex: 1; line-height: 1.5; }
+  .banner-text strong { display: block; margin-bottom: 2px; }
+  .spinner { width: 18px; height: 18px; border: 2px solid rgba(126,184,200,0.2); border-top-color: var(--accent2); border-radius: 50%; animation: spin 0.8s linear infinite; flex-shrink: 0; }
+  @keyframes spin { to { transform: rotate(360deg); } }
+
+  #dropZone { border: 1.5px dashed var(--border); border-radius: var(--radius); padding: 24px; text-align: center; color: var(--muted); font-size: 12px; line-height: 1.7; margin-bottom: 20px; cursor: pointer; transition: border-color 0.2s, background 0.2s; display: none; }
+  #dropZone.visible { display: block; }
+  #dropZone:hover, #dropZone.dragover { border-color: var(--accent); background: rgba(200,169,110,0.04); color: var(--accent); }
+  #dropZone input[type="file"] { display: none; }
+
+  .panel { background: var(--card); border: 1px solid var(--border); border-radius: var(--radius); padding: 28px 32px; margin-bottom: 24px; }
+  .panel-title { font-size: 10px; letter-spacing: 3px; color: var(--accent2); text-transform: uppercase; margin-bottom: 22px; display: flex; align-items: center; gap: 10px; }
+  .panel-title::after { content: ''; flex: 1; height: 1px; background: var(--border); }
+  .fields { display: grid; grid-template-columns: 1fr 1fr; gap: 18px; }
+  .field { display: flex; flex-direction: column; gap: 7px; }
+  .field.full { grid-column: 1 / -1; }
+  label { font-size: 10px; letter-spacing: 2px; color: var(--muted); text-transform: uppercase; }
+  input[type="text"], input[type="number"] { background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius); color: var(--text); font-family: 'JetBrains Mono', monospace; font-size: 14px; padding: 10px 14px; width: 100%; outline: none; transition: border-color 0.2s; }
+  input[type="text"]:focus, input[type="number"]:focus { border-color: var(--accent); }
+  input[type="text"]::placeholder { color: var(--muted); opacity: 0.5; }
+  .range-row { display: flex; align-items: center; gap: 14px; }
+  input[type="range"] { flex: 1; height: 4px; cursor: pointer; -webkit-appearance: none; accent-color: var(--accent); background: var(--border); border-radius: 99px; outline: none; }
+  .range-val { font-family: 'Playfair Display', serif; font-size: 20px; color: var(--accent); min-width: 52px; text-align: right; }
+  .mapping-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+  .check-item { display: flex; align-items: center; gap: 10px; background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius); padding: 10px 14px; cursor: pointer; transition: border-color 0.2s, background 0.2s; user-select: none; }
+  .check-item:hover { border-color: var(--accent); }
+  .check-item.selected { border-color: var(--accent); background: rgba(200,169,110,0.07); }
+  .check-item input { display: none; }
+  .check-dot { width: 12px; height: 12px; border: 1.5px solid var(--muted); border-radius: 2px; flex-shrink: 0; position: relative; transition: border-color 0.2s; }
+  .check-item.selected .check-dot { border-color: var(--accent); background: var(--accent); }
+  .check-item.selected .check-dot::after { content: '✓'; position: absolute; top: -2px; left: 1px; font-size: 9px; color: var(--bg); font-weight: bold; }
+  .check-label { font-size: 11px; color: var(--text); line-height: 1.4; }
+  .run-btn { width: 100%; background: var(--accent); color: var(--bg); border: none; border-radius: var(--radius); font-family: 'JetBrains Mono', monospace; font-size: 12px; font-weight: 500; letter-spacing: 3px; text-transform: uppercase; padding: 14px; cursor: pointer; transition: opacity 0.2s, transform 0.1s; margin-top: 6px; }
+  .run-btn:hover { opacity: 0.9; }
+  .run-btn:active { transform: scale(0.99); }
+  .run-btn:disabled { opacity: 0.4; cursor: not-allowed; }
+  .progress-wrap { display: none; margin-top: 16px; }
+  .progress-wrap.visible { display: block; }
+  .progress-bar-bg { background: var(--surface); border: 1px solid var(--border); border-radius: 99px; height: 6px; overflow: hidden; margin-bottom: 8px; }
+  .progress-bar-fill { height: 100%; background: linear-gradient(90deg, var(--accent2), var(--accent)); border-radius: 99px; transition: width 0.1s; width: 0%; }
+  .progress-label { color: var(--muted); font-size: 11px; text-align: center; }
+  .formula-box { background: var(--surface); border: 1px solid var(--border); border-left: 3px solid var(--accent2); border-radius: var(--radius); padding: 12px 16px; font-size: 12px; color: var(--muted); line-height: 1.8; margin-bottom: 22px; }
+  .formula-box code { color: var(--accent); font-size: 13px; }
+
+  .result-block { background: var(--card); border: 1px solid var(--border); border-radius: var(--radius); margin-bottom: 16px; overflow: hidden; animation: slideIn 0.3s ease; }
+  @keyframes slideIn { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: translateY(0); } }
+  .result-header { display: flex; align-items: center; justify-content: space-between; padding: 14px 20px; background: var(--surface); border-bottom: 1px solid var(--border); }
+  .result-title { font-family: 'Playfair Display', serif; font-size: 16px; color: var(--text); }
+  .result-count { font-size: 11px; color: var(--accent2); letter-spacing: 1px; }
+  .result-table-wrap { max-height: 340px; overflow-y: auto; scrollbar-width: thin; scrollbar-color: var(--border) transparent; }
+  table { width: 100%; border-collapse: collapse; }
+  thead th { font-size: 9px; letter-spacing: 3px; color: var(--muted); text-transform: uppercase; padding: 10px 20px; text-align: left; background: var(--surface); position: sticky; top: 0; border-bottom: 1px solid var(--border); }
+  thead th:last-child { text-align: right; }
+  tbody tr { border-bottom: 1px solid rgba(42,42,58,0.5); transition: background 0.15s; }
+  tbody tr:last-child { border-bottom: none; }
+  tbody tr:hover { background: rgba(200,169,110,0.04); }
+  td { padding: 9px 20px; font-size: 13px; }
+  td.word { color: var(--text); font-weight: 500; letter-spacing: 1px; }
+  td.score { text-align: right; }
+  .score-bar-wrap { display: flex; align-items: center; gap: 10px; justify-content: flex-end; }
+  .score-bar { width: 80px; height: 3px; background: var(--border); border-radius: 99px; overflow: hidden; }
+  .score-bar-inner { height: 100%; border-radius: 99px; background: linear-gradient(90deg, var(--accent2), var(--accent)); }
+  .score-num { color: var(--accent); min-width: 48px; text-align: right; font-size: 12px; }
+  .export-bar { display: flex; gap: 10px; margin-top: 20px; justify-content: flex-end; }
+  .export-btn { background: transparent; border: 1px solid var(--border); border-radius: var(--radius); color: var(--muted); font-family: 'JetBrains Mono', monospace; font-size: 11px; letter-spacing: 2px; text-transform: uppercase; padding: 9px 18px; cursor: pointer; transition: border-color 0.2s, color 0.2s; }
+  .export-btn:hover { border-color: var(--accent); color: var(--accent); }
+  .msg-state { text-align: center; padding: 32px; color: var(--muted); font-size: 12px; letter-spacing: 1px; }
+  .msg-state.error { color: var(--error); }
+  @media (max-width: 600px) { .fields, .mapping-grid { grid-template-columns: 1fr; } .panel { padding: 20px 16px; } .score-bar { width: 40px; } }
+</style>
+</head>
+<body>
+<div class="container">
+
+  <header>
+    <div class="label">Analisi Linguistica · Teoria dei Numeri</div>
+    <h1>Distanza di <em>Sacchi</em></h1>
+    <p class="subtitle">Misura la somiglianza tra parole italiane convertendole in prodotti di numeri primi, usando la distanza logaritmica GCD/LCM.</p>
+  </header>
+
+  <div class="formula-box">
+    <strong style="color:var(--text);">Formula:</strong> ogni lettera → numero primo ·
+    <code>d(x,y) = log(gcd(x,y)) / log(lcm(x,y))</code> ·
+    Risultato ∈ [0, 1] dove 1 = parole identiche
+  </div>
+
+  <!-- Status dizionario -->
+  <div id="dictBanner" class="loading">
+    <div class="spinner"></div>
+    <div class="banner-text">
+      <strong>Caricamento dizionario…</strong>
+      Scarico ~60.000 parole italiane da GitHub (napolux/paroleitaliane)
+    </div>
+  </div>
+
+  <!-- Fallback drag & drop -->
+  <div id="dropZone" onclick="document.getElementById('fileInput').click()"
+       ondragover="onDragOver(event)" ondragleave="onDragLeave(event)" ondrop="onDrop(event)">
+    <input type="file" id="fileInput" accept=".txt" onchange="onFileSelect(event)">
+    <div style="font-size:28px;margin-bottom:8px">📂</div>
+    <strong style="color:var(--text);">Trascina qui un file .txt con le parole</strong><br>
+    oppure clicca per sfogliare — formato: una parola per riga<br>
+    <span style="font-size:10px;margin-top:8px;display:block;color:var(--muted)">
+      Scarica il dizionario da:
+      <a href="https://github.com/napolux/paroleitaliane/blob/master/paroleitaliane/60000_parole_italiane.txt"
+         target="_blank" style="color:var(--accent2);">github.com/napolux/paroleitaliane</a>
+      → Raw → Salva come .txt
+    </span>
+  </div>
+
+  <!-- Form parametri -->
+  <div class="panel">
+    <div class="panel-title">Parametri di ricerca</div>
+    <div class="fields">
+      <div class="field full">
+        <label>Parola italiana</label>
+        <input type="text" id="inputWord" placeholder="es. amore, cielo, terra…" autocomplete="off" spellcheck="false">
+      </div>
+      <div class="field">
+        <label>Potenze (opzionale)</label>
+        <input type="text" id="inputExponents" placeholder="es. 2 1 2 (una per lettera)">
+      </div>
+      <div class="field">
+        <label>Max risultati</label>
+        <input type="number" id="inputMax" placeholder="tutti" min="1" max="99999">
+      </div>
+      <div class="field full">
+        <label>Soglia di somiglianza — <span id="sogliaPct">20</span>%</label>
+        <div class="range-row">
+          <input type="range" id="sogliaRange" min="0" max="100" value="20" step="1">
+          <div class="range-val" id="sogliaVal">20%</div>
+        </div>
+      </div>
+      <div class="field full">
+        <label>Mappature da usare</label>
+        <div class="mapping-grid" id="mappingGrid"></div>
+      </div>
+    </div>
+    <button class="run-btn" id="runBtn" onclick="avvia()" disabled>▶ Calcola Distanza</button>
+    <div class="progress-wrap" id="progressWrap">
+      <div class="progress-bar-bg"><div class="progress-bar-fill" id="progressFill"></div></div>
+      <div class="progress-label" id="progressLabel">Elaborazione…</div>
+    </div>
+  </div>
+
+  <div id="resultsSection"></div>
+</div>
+
+<script>
+// ── Costanti ─────────────────────────────────────────────────────────────────
+const frequenzaLettere = ['e','a','i','o','n','l','r','t','s','c','d','u','m','p','v','g','b','f','h','z','q','x','y','j','k','w'];
+const alfabeto = 'abcdefghijklmnopqrstuvwxyz'.split('');
+const primes    = [2,3,5,7,11,13,17,19,23,29,31,37,41,43,47,53,59,61,67,71,73,79,83,89,97,101];
+const primesRev = [...primes].reverse();
+
+const MAPPE = {
+  "Frequenza IT":         Object.fromEntries(frequenzaLettere.map((l,i) => [l, primes[i]])),
+  "Frequenza Invertita":  Object.fromEntries(frequenzaLettere.map((l,i) => [l, primesRev[i]])),
+  "Alfabetico":           Object.fromEntries(alfabeto.map((l,i) => [l, primes[i]])),
+  "Alfabetico Invertito": Object.fromEntries(alfabeto.map((l,i) => [l, primesRev[i]])),
+};
+const EMOJI = { "Frequenza IT":"📘", "Frequenza Invertita":"🔁", "Alfabetico":"🔤", "Alfabetico Invertito":"🔄" };
+
+// ── Dizionario ────────────────────────────────────────────────────────────────
+let dizionario = [];
+
+// jsDelivr = CDN pubblico che serve file raw di GitHub senza problemi CORS
+const DICT_URLS = [
+  "https://cdn.jsdelivr.net/gh/napolux/paroleitaliane@master/paroleitaliane/60000_parole_italiane.txt",
+  "https://raw.githubusercontent.com/napolux/paroleitaliane/master/paroleitaliane/60000_parole_italiane.txt"
+];
+
+function parseDizionario(text) {
+  return [...new Set(
+    text.split(/\r?\n/)
+        .map(w => w.trim().toLowerCase())
+        .filter(w => w.length >= 3 && /^[a-z]+$/.test(w))
+  )];
+}
+
+function setBanner(type, title, body) {
+  const b = document.getElementById('dictBanner');
+  b.className = type;
+  const icon = { loading: '<div class="spinner"></div>', ok: '<div class="banner-icon">✅</div>', warn: '<div class="banner-icon">⚠️</div>', err: '<div class="banner-icon">❌</div>' }[type];
+  b.innerHTML = `${icon}<div class="banner-text"><strong>${title}</strong>${body}</div>`;
+}
+
+async function caricaDizionario() {
+  for (const url of DICT_URLS) {
+    try {
+      setBanner('loading', 'Caricamento dizionario…', `Connessione a <code style="color:var(--accent)">${new URL(url).hostname}</code>`);
+      const r = await fetch(url);
+      if (!r.ok) throw new Error(`HTTP ${r.status}`);
+      const text = await r.text();
+      dizionario = parseDizionario(text);
+      setBanner('ok',
+        `Dizionario pronto — ${dizionario.length.toLocaleString('it-IT')} parole`,
+        'Fonte: <a href="https://github.com/napolux/paroleitaliane" target="_blank" style="color:var(--success);text-decoration:underline">github.com/napolux/paroleitaliane</a> · Licenza MIT'
+      );
+      document.getElementById('runBtn').disabled = false;
+      return;
+    } catch(e) { console.warn('Fetch fallito:', url, e.message); }
+  }
+  // Fallback manuale
+  setBanner('err',
+    'Download automatico non riuscito',
+    'Il browser ha bloccato la richiesta. Usa il riquadro qui sotto per caricare manualmente un file .txt.'
+  );
+  document.getElementById('dropZone').classList.add('visible');
+}
+
+// ── Drag & Drop ───────────────────────────────────────────────────────────────
+function onDragOver(e) { e.preventDefault(); e.currentTarget.classList.add('dragover'); }
+function onDragLeave(e) { e.currentTarget.classList.remove('dragover'); }
+function onDrop(e) { e.preventDefault(); e.currentTarget.classList.remove('dragover'); leggiFile(e.dataTransfer.files[0]); }
+function onFileSelect(e) { leggiFile(e.target.files[0]); }
+
+function leggiFile(file) {
+  if (!file) return;
+  setBanner('loading', `Lettura: ${file.name}…`, '');
+  const reader = new FileReader();
+  reader.onload = ev => {
+    dizionario = parseDizionario(ev.target.result);
+    setBanner('ok', `Dizionario pronto — ${dizionario.length.toLocaleString('it-IT')} parole`, `File: <strong>${file.name}</strong>`);
+    document.getElementById('runBtn').disabled = false;
+    document.getElementById('dropZone').classList.remove('visible');
+  };
+  reader.onerror = () => setBanner('err', 'Errore lettura file', 'Riprova con un file .txt valido (UTF-8).');
+  reader.readAsText(file, 'UTF-8');
+}
+
+// ── UI Setup ──────────────────────────────────────────────────────────────────
+Object.keys(MAPPE).forEach(nome => {
+  const item = document.createElement('label');
+  item.className = 'check-item selected';
+  item.dataset.name = nome;
+  item.innerHTML = `<input type="checkbox" checked><div class="check-dot"></div><div class="check-label">${EMOJI[nome]||''} ${nome}</div>`;
+  item.addEventListener('click', () => {
+    const cb = item.querySelector('input'); cb.checked = !cb.checked;
+    item.classList.toggle('selected', cb.checked);
+  });
+  document.getElementById('mappingGrid').appendChild(item);
+});
+
+document.getElementById('sogliaRange').addEventListener('input', function() {
+  document.getElementById('sogliaVal').textContent = this.value + '%';
+  document.getElementById('sogliaPct').textContent = this.value;
+});
+
+// ── Matematica ────────────────────────────────────────────────────────────────
+function gcd(a, b) {
+  a = a < 0n ? -a : a; b = b < 0n ? -b : b;
+  while (b) { [a, b] = [b, a % b]; }
+  return a;
+}
+
+function wordToNumber(word, map, exponents) {
+  let n = 1n;
+  for (let i = 0; i < word.length; i++) {
+    const c = word[i];
+    if (map[c] !== undefined) {
+      n *= BigInt(map[c]) ** (exponents && i < exponents.length ? BigInt(exponents[i]) : 1n);
+    }
+  }
+  return n;
+}
+
+function distanzaSacchi(x, y) {
+  const g = gcd(x, y);
+  if (g <= 1n) return 0.0;
+  const ax = x < 0n ? -x : x, ay = y < 0n ? -y : y;
+  const l = ax / g * ay;
+  if (l <= 1n) return 0.0;
+  return Math.log(Number(g)) / Math.log(Number(l));
+}
+
+// ── Calcolo ───────────────────────────────────────────────────────────────────
+let isRunning = false;
+
+async function avvia() {
+  if (isRunning) return;
+  const parola = document.getElementById('inputWord').value.trim().toLowerCase();
+  const expInput = document.getElementById('inputExponents').value.trim();
+  const maxInput = document.getElementById('inputMax').value.trim();
+  const soglia = parseFloat(document.getElementById('sogliaRange').value) / 100;
+
+  if (!parola || !/^[a-z]+$/.test(parola)) { mostraErrore("Inserisci una parola italiana valida (solo lettere)."); return; }
+
+  let esponenti = null;
+  if (expInput) {
+    const parts = expInput.split(/\s+/).map(Number);
+    if (parts.some(isNaN)) { mostraErrore("Potenze non valide. Devono essere numeri interi."); return; }
+    esponenti = parts;
+  }
+
+  const maxRis = maxInput === '' ? null : parseInt(maxInput);
+  if (maxInput !== '' && isNaN(maxRis)) { mostraErrore("Max risultati non valido."); return; }
+
+  const selMappe = Object.keys(MAPPE).filter(nome => {
+    const el = document.querySelector(`[data-name="${nome}"] input`);
+    return el && el.checked;
+  });
+  if (!selMappe.length) { mostraErrore("Seleziona almeno una mappatura."); return; }
+
+  isRunning = true;
+  document.getElementById('runBtn').disabled = true;
+  document.getElementById('resultsSection').innerHTML = '';
+  document.getElementById('progressWrap').classList.add('visible');
+
+  const allResults = {};
+  const total = selMappe.length * dizionario.length;
+  let done = 0;
+
+  for (const nome of selMappe) {
+    const map = MAPPE[nome];
+    const inputNum = wordToNumber(parola, map, esponenti);
+    const trovate = [];
+
+    for (let i = 0; i < dizionario.length; i++) {
+      const w = dizionario[i];
+      const sim = distanzaSacchi(inputNum, wordToNumber(w, map, esponenti));
+      if (sim >= soglia) trovate.push([w, sim]);
+      done++;
+      if (done % 2000 === 0) {
+        const pct = Math.round(done / total * 100);
+        document.getElementById('progressFill').style.width = pct + '%';
+        document.getElementById('progressLabel').textContent =
+          `${nome} … ${pct}%  (${done.toLocaleString('it-IT')} / ${total.toLocaleString('it-IT')} parole)`;
+        await new Promise(r => setTimeout(r, 0));
+      }
+    }
+
+    trovate.sort((a, b) => b[1] - a[1]);
+    allResults[nome] = { trovate: maxRis ? trovate.slice(0, maxRis) : trovate, totale: trovate.length };
+  }
+
+  document.getElementById('progressFill').style.width = '100%';
+  document.getElementById('progressLabel').textContent = 'Completato.';
+  await new Promise(r => setTimeout(r, 300));
+  document.getElementById('progressWrap').classList.remove('visible');
+
+  mostraRisultati(parola, allResults, soglia * 100);
+  isRunning = false;
+  document.getElementById('runBtn').disabled = false;
+}
+
+// ── Rendering ─────────────────────────────────────────────────────────────────
+let _lastData = null;
+
+function mostraRisultati(parola, allResults, sogliaPct) {
+  _lastData = { parola, allResults, sogliaPct };
+  const sec = document.getElementById('resultsSection');
+  sec.innerHTML = '';
+
+  for (const [nome, { trovate, totale }] of Object.entries(allResults)) {
+    const maxSim = trovate.length ? trovate[0][1] : 1;
+    const block = document.createElement('div');
+    block.className = 'result-block';
+    block.innerHTML = `
+      <div class="result-header">
+        <div class="result-title">${EMOJI[nome]||''} ${nome}</div>
+        <div class="result-count">${totale.toLocaleString('it-IT')} parole ≥ ${sogliaPct.toFixed(1)}%</div>
+      </div>
+      <div class="result-table-wrap">
+        ${trovate.length === 0
+          ? `<div class="msg-state">Nessuna parola trovata con questa soglia.</div>`
+          : `<table>
+              <thead><tr><th>#</th><th>Parola</th><th style="text-align:right">Somiglianza</th></tr></thead>
+              <tbody>${trovate.map(([w,s],i) => `
+                <tr>
+                  <td style="color:var(--muted);font-size:11px">${i+1}</td>
+                  <td class="word">${w.toUpperCase()}</td>
+                  <td class="score"><div class="score-bar-wrap">
+                    <div class="score-bar"><div class="score-bar-inner" style="width:${(s/maxSim*100).toFixed(1)}%"></div></div>
+                    <span class="score-num">${(s*100).toFixed(2)}%</span>
+                  </div></td>
+                </tr>`).join('')}</tbody>
+            </table>`}
+      </div>`;
+    sec.appendChild(block);
+  }
+
+  if (Object.values(allResults).some(r => r.trovate.length > 0)) {
+    const bar = document.createElement('div');
+    bar.className = 'export-bar';
+    bar.innerHTML = `<button class="export-btn" onclick="esportaTxt()">⬇ Salva TXT</button>
+                     <button class="export-btn" onclick="esportaCsv()">⬇ Salva CSV</button>`;
+    sec.appendChild(bar);
+  }
+}
+
+function mostraErrore(msg) {
+  document.getElementById('resultsSection').innerHTML = `<div class="msg-state error">⚠ ${msg}</div>`;
+}
+
+// ── Export ────────────────────────────────────────────────────────────────────
+function esportaTxt() {
+  if (!_lastData) return;
+  const { parola, allResults, sogliaPct } = _lastData;
+  let lines = [`DISTANZA DI SACCHI — "${parola.toUpperCase()}" — Soglia: ${sogliaPct.toFixed(1)}%\n`];
+  for (const [nome, { trovate, totale }] of Object.entries(allResults)) {
+    lines.push(`\n${'='.repeat(60)}\nRISULTATI — ${nome}`);
+    lines.push(`Parole simili a "${parola}" con soglia ≥ ${sogliaPct.toFixed(1)}%:\n`);
+    trovate.forEach(([w,s]) => lines.push(`${w.toUpperCase().padEnd(20)} → ${(s*100).toFixed(2)}%`));
+    lines.push(`\nTotale: ${totale}`);
+  }
+  scarica(lines.join('\n'), `distanza_sacchi_${parola}.txt`, 'text/plain');
+}
+
+function esportaCsv() {
+  if (!_lastData) return;
+  const { parola, allResults } = _lastData;
+  let rows = ['Mappatura,Parola,Somiglianza%'];
+  for (const [nome, { trovate }] of Object.entries(allResults))
+    trovate.forEach(([w,s]) => rows.push(`"${nome}","${w}","${(s*100).toFixed(4)}"`));
+  scarica(rows.join('\n'), `distanza_sacchi_${parola}.csv`, 'text/csv');
+}
+
+function scarica(content, filename, mime) {
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(new Blob([content], { type: mime + ';charset=utf-8' }));
+  a.download = filename; a.click();
+}
+
+// ── Init ──────────────────────────────────────────────────────────────────────
+document.getElementById('inputWord').addEventListener('keydown', e => { if (e.key === 'Enter') avvia(); });
+caricaDizionario();
+</script>
+</body>
+</html>
